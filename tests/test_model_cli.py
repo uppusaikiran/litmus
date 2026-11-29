@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from litmus.cli import main
-from litmus.model import Model, read_dataset, train
+from litmus.model import Model, read_dataset, shape_warnings, train
 
 
 def _dataset(path: Path, n: int = 120) -> Path:
@@ -25,8 +25,13 @@ def _dataset(path: Path, n: int = 120) -> Path:
     ]
     rows = ["url,label"]
     for i in range(n):
-        rows.append(f"{rng.choice(good).format(i)},0")
-        rows.append(f"{rng.choice(bad).format(i % 250)},1")
+        # both classes mix http/https so the model can't learn the scheme as a shortcut
+        rows.append(
+            f"{rng.choice(good).format(i).replace('https', rng.choice(['http', 'https']))},0"
+        )
+        rows.append(
+            f"{rng.choice(bad).format(i % 250).replace('http', rng.choice(['http', 'https']), 1)},1"
+        )
     path.write_text("\n".join(rows))
     return path
 
@@ -74,3 +79,22 @@ def test_cli_reads_file_and_trains(tmp_path, capsys):
 
 def test_cli_no_urls(capsys):
     assert main(["check"]) == 2
+
+
+def test_shape_check_catches_bare_domain_benign_rows(tmp_path, capsys):
+    """Reproduces the flaw in the 2018 dataset: benign = bare domains, malicious = full URLs."""
+    rows = ["url,label"]
+    rows += [f"http://site{i}.example,0" for i in range(60)]
+    rows += [f"http://dl{i}.example/files/setup{i}.exe?id={i},1" for i in range(60)]
+    data = tmp_path / "lopsided.csv"
+    data.write_text("\n".join(rows))
+    urls, labels = read_dataset(data)
+    assert any("a path" in w for w in shape_warnings(urls, labels))
+    out = tmp_path / "m.npz"
+    assert main(["train", str(data), "-o", str(out)]) == 3 and not out.exists()
+    assert main(["train", str(data), "-o", str(out), "--force"]) == 0 and out.exists()
+
+
+def test_balanced_synthetic_data_has_no_shape_warnings(tmp_path):
+    urls, labels = read_dataset(_dataset(tmp_path / "d.csv"))
+    assert shape_warnings(urls, labels) == []

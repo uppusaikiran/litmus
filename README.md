@@ -83,6 +83,23 @@ signals above. Its score is blended 50/50 with the heuristics. **Models are save
 `.npz` arrays and loaded with `allow_pickle=False`**, so a model file from someone else
 cannot run code on your machine. No dataset is bundled; bring your own.
 
+**`litmus train` checks your dataset before trusting it.** If the two classes differ in
+*shape* (for example benign rows that are bare domains while malicious rows are full URLs
+with paths) a model can score ~100% in testing by learning that shortcut, then flag
+`github.com/login` as malicious in real use. litmus measures paths, HTTPS, query strings and
+subdomains per class and refuses to train when they are lopsided (`--force` overrides):
+
+```console
+$ litmus train urls-2018.csv
+litmus: warning: 0% of benign vs 100% of malicious URLs have a path: the model can learn
+        the dataset's shape instead of real signals
+litmus: refusing to train on a lopsided dataset (use --force to override)
+```
+
+That is exactly what happened with the dataset version 1 shipped, which is why no pretrained
+model is included. For benign data, use full URLs (with paths) from real browsing or crawl
+data rather than a top-domains list.
+
 ## How it works
 
 ```

@@ -31,6 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("dataset", help="CSV with 'url' and 'label' columns (1/0 or malicious/benign)")
     t.add_argument("-o", "--output", default="litmus-model.npz", help="where to save the model")
     t.add_argument("--test-size", type=float, default=0.2)
+    t.add_argument("--force", action="store_true", help="train even if the classes differ in shape")
     return p
 
 
@@ -83,18 +84,27 @@ def _check(args: argparse.Namespace) -> int:
 
 
 def _train(args: argparse.Namespace) -> int:
-    from litmus.model import MLUnavailable, read_dataset, train
+    from litmus.model import MLUnavailable, read_dataset, shape_warnings, train
 
     try:
         urls, labels = read_dataset(args.dataset)
         if len(set(labels)) < 2:
             raise ValueError("dataset needs both malicious (1) and benign (0) rows")
+        warnings = shape_warnings(urls, labels)
+        for w in warnings:
+            print(f"litmus: warning: {w}", file=sys.stderr)
+        if warnings and not args.force:
+            print(
+                "litmus: refusing to train on a lopsided dataset (use --force to override)",
+                file=sys.stderr,
+            )
+            return 3
         model, metrics = train(urls, labels, test_size=args.test_size)
     except (MLUnavailable, OSError, ValueError) as exc:
         print(f"litmus: {exc}", file=sys.stderr)
         return 2
     model.save(args.output)
-    print(json.dumps({"model": args.output, **metrics}, indent=2))
+    print(json.dumps({"model": args.output, **metrics, "shape_warnings": warnings}, indent=2))
     return 0
 
 

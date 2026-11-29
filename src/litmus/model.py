@@ -97,6 +97,34 @@ def read_dataset(path: str | Path) -> tuple[list[str], list[int]]:
     return urls, labels
 
 
+SHAPE_GAP = 0.6  # a trait present in one class and absent in the other lets a model cheat
+
+
+def shape_warnings(urls: list[str], labels: list[int]) -> list[str]:
+    """Spot datasets where the classes differ in *shape* rather than in maliciousness, e.g.
+    benign rows that are bare domains while malicious rows are full URLs. A model trained on
+    such data scores perfectly in testing and fails on real traffic."""
+    traits = {
+        "a path": lambda p: len(p.path) > 1,
+        "HTTPS": lambda p: p.scheme == "https",
+        "a query string": lambda p: bool(p.query),
+        "a subdomain": lambda p: bool(p.subdomain) and p.subdomain != "www",
+    }
+    rates: dict[int, dict[str, float]] = {}
+    for label in (0, 1):
+        rows = [parse(u) for u, y in zip(urls, labels, strict=True) if y == label]
+        rates[label] = {t: sum(map(f, rows)) / max(len(rows), 1) for t, f in traits.items()}
+    warnings = []
+    for trait in traits:
+        good, bad = rates[0][trait], rates[1][trait]
+        if abs(good - bad) >= SHAPE_GAP:
+            warnings.append(
+                f"{good:.0%} of benign vs {bad:.0%} of malicious URLs have {trait}: the model can "
+                f"learn the dataset's shape instead of real signals"
+            )
+    return warnings
+
+
 def train(
     urls: list[str], labels: list[int], test_size: float = 0.2, seed: int = 7
 ) -> tuple[Model, dict[str, float]]:

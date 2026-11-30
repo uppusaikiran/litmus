@@ -88,8 +88,13 @@ def _train(args: argparse.Namespace) -> int:
 
     try:
         urls, labels = read_dataset(args.dataset)
-        if len(set(labels)) < 2:
-            raise ValueError("dataset needs both malicious (1) and benign (0) rows")
+    except (OSError, ValueError) as exc:
+        print(f"litmus: {exc}", file=sys.stderr)
+        return 2
+    if len(set(labels)) < 2:
+        print("litmus: dataset needs both malicious (1) and benign (0) rows", file=sys.stderr)
+        return 2
+    try:
         warnings = shape_warnings(urls, labels)
         for w in warnings:
             print(f"litmus: warning: {w}", file=sys.stderr)

@@ -39,7 +39,8 @@ NAMES = (
     "query_params",
     "host_entropy",
     "is_https",
-) + tuple(f"signal:{s}" for s in SIGNAL_IDS)
+    *(f"signal:{s}" for s in SIGNAL_IDS),
+)
 
 
 def vector(u: ParsedURL) -> list[float]:

@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="96" height="96" alt="litmus logo: a test strip">
+
 # litmus
 
 **A litmus test for URLs.** Paste a link and get an instant verdict with the reasons
